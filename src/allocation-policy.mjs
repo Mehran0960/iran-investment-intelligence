@@ -1,4 +1,6 @@
 const BASIS_POINTS = 10_000;
+const MAX_CRYPTO_SHARE_BPS = 2_000;
+const DRAWDOWN_PAUSE_PCT = 20;
 
 const WEIGHTS = Object.freeze({
   reserve_building_under_one_month: Object.freeze({
@@ -44,7 +46,9 @@ export function allocateWeeklyContribution({
   weeklyContributionToman,
   emergencyReserveBalanceToman = 0,
   monthlyEssentialExpensesToman = null,
-  portfolioDrawdownPct = 0,
+  portfolioDrawdownPct = null,
+  currentInvestedAssetsToman = null,
+  currentCryptoAssetsToman = null,
   marketDataReady = false,
   strategyQualified = false,
   allocationStepToman = 10_000
@@ -64,8 +68,21 @@ export function allocateWeeklyContribution({
     throw new TypeError("monthlyEssentialExpensesToman must be null or a positive safe integer");
   }
 
-  if (!Number.isFinite(portfolioDrawdownPct) || portfolioDrawdownPct < 0) {
-    throw new TypeError("portfolioDrawdownPct must be a non-negative finite number");
+  if (
+    portfolioDrawdownPct !== null &&
+    (!Number.isFinite(portfolioDrawdownPct) || portfolioDrawdownPct < 0)
+  ) {
+    throw new TypeError("portfolioDrawdownPct must be null or a non-negative finite number");
+  }
+
+  const exposureInputsProvided =
+    currentInvestedAssetsToman !== null || currentCryptoAssetsToman !== null;
+  if (exposureInputsProvided) {
+    assertNonNegativeInteger(currentInvestedAssetsToman, "currentInvestedAssetsToman");
+    assertNonNegativeInteger(currentCryptoAssetsToman, "currentCryptoAssetsToman");
+    if (currentCryptoAssetsToman > currentInvestedAssetsToman) {
+      throw new RangeError("currentCryptoAssetsToman cannot exceed currentInvestedAssetsToman");
+    }
   }
 
   const reserveCoverageMonths = monthlyEssentialExpensesToman === null
@@ -73,7 +90,7 @@ export function allocateWeeklyContribution({
     : emergencyReserveBalanceToman / monthlyEssentialExpensesToman;
 
   let phase;
-  if (portfolioDrawdownPct >= 20) {
+  if (portfolioDrawdownPct !== null && portfolioDrawdownPct >= DRAWDOWN_PAUSE_PCT) {
     phase = "drawdown_protection";
   } else if (reserveCoverageMonths === null || reserveCoverageMonths < 1) {
     phase = "reserve_building_under_one_month";
@@ -86,47 +103,73 @@ export function allocateWeeklyContribution({
   const weights = WEIGHTS[phase];
   assertWeights(weights);
 
-  const raw = {};
+  const allocation = {};
   let assigned = 0;
   for (const [bucket, basisPoints] of Object.entries(weights)) {
     const proportional = Math.floor((weeklyContributionToman * basisPoints) / BASIS_POINTS);
     const rounded = Math.floor(proportional / allocationStepToman) * allocationStepToman;
-    raw[bucket] = rounded;
+    allocation[bucket] = rounded;
     assigned += rounded;
   }
 
   // Put rounding remainder in the emergency reserve, never in a risk bucket.
-  raw.emergency_reserve += weeklyContributionToman - assigned;
+  allocation.emergency_reserve += weeklyContributionToman - assigned;
+
+  let cryptoCapApplied = false;
+  let projectedCryptoShareBps = null;
+  if (exposureInputsProvided) {
+    const projectedInvested = currentInvestedAssetsToman +
+      allocation.mofid_bourse_accumulation +
+      allocation.tabdeal_crypto_accumulation;
+    const projectedCrypto = currentCryptoAssetsToman +
+      allocation.tabdeal_crypto_accumulation;
+    projectedCryptoShareBps = projectedInvested === 0
+      ? 0
+      : Math.round((projectedCrypto * BASIS_POINTS) / projectedInvested);
+
+    if (projectedCryptoShareBps > MAX_CRYPTO_SHARE_BPS) {
+      allocation.emergency_reserve += allocation.tabdeal_crypto_accumulation;
+      allocation.tabdeal_crypto_accumulation = 0;
+      cryptoCapApplied = true;
+      projectedCryptoShareBps = projectedInvested === 0
+        ? 0
+        : Math.round((currentCryptoAssetsToman * BASIS_POINTS) /
+          (currentInvestedAssetsToman + allocation.mofid_bourse_accumulation));
+    }
+  }
 
   const investmentEvidenceReady = marketDataReady === true && strategyQualified === true;
   const reserveBalanceAfterContribution =
-    emergencyReserveBalanceToman + raw.emergency_reserve;
+    emergencyReserveBalanceToman + allocation.emergency_reserve;
   const coverageAfterContribution = monthlyEssentialExpensesToman === null
     ? null
     : reserveBalanceAfterContribution / monthlyEssentialExpensesToman;
 
   let deploymentStatus = "accumulate_only";
-  if (portfolioDrawdownPct >= 20) {
+  if (portfolioDrawdownPct !== null && portfolioDrawdownPct >= DRAWDOWN_PAUSE_PCT) {
     deploymentStatus = "risk_contributions_paused";
-  } else if (
-    coverageAfterContribution !== null &&
-    coverageAfterContribution >= 1 &&
-    investmentEvidenceReady
-  ) {
-    deploymentStatus = "eligible_for_separate_manual_review";
   } else if (!investmentEvidenceReady) {
     deploymentStatus = "waiting_for_data_and_strategy_validation";
+  } else if (portfolioDrawdownPct === null || !exposureInputsProvided) {
+    deploymentStatus = "waiting_for_portfolio_risk_and_exposure_snapshot";
+  } else if (coverageAfterContribution === null || coverageAfterContribution < 1) {
+    deploymentStatus = "emergency_reserve_below_minimum";
+  } else {
+    deploymentStatus = "eligible_for_separate_manual_review";
   }
 
   return Object.freeze({
     phase,
     weeklyContributionToman,
     weightsBasisPoints: weights,
-    allocationToman: Object.freeze(raw),
+    allocationToman: Object.freeze(allocation),
     emergencyReserveBalanceAfterContributionToman: reserveBalanceAfterContribution,
     reserveCoverageMonthsBeforeContribution: reserveCoverageMonths,
     reserveCoverageMonthsAfterContribution: coverageAfterContribution,
     investmentEvidenceReady,
+    portfolioExposureSnapshotProvided: exposureInputsProvided,
+    projectedCryptoShareBasisPoints: projectedCryptoShareBps,
+    cryptoCapApplied,
     deploymentStatus,
     automaticTransfersEnabled: false,
     automaticOrdersEnabled: false,
@@ -135,4 +178,4 @@ export function allocateWeeklyContribution({
   });
 }
 
-export { WEIGHTS };
+export { WEIGHTS, MAX_CRYPTO_SHARE_BPS, DRAWDOWN_PAUSE_PCT };
