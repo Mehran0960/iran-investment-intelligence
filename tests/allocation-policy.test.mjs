@@ -99,3 +99,33 @@ test("invalid contribution and expense inputs are rejected", () => {
     monthlyEssentialExpensesToman: 0
   }), TypeError);
 });
+
+
+test("crypto allocation is redirected to reserve when projected exposure exceeds 20 percent", () => {
+  const result = allocateWeeklyContribution({
+    weeklyContributionToman: 1_000_000,
+    emergencyReserveBalanceToman: 10_000_000,
+    monthlyEssentialExpensesToman: 10_000_000,
+    currentInvestedAssetsToman: 300_000,
+    currentCryptoAssetsToman: 100_000
+  });
+
+  assert.equal(result.cryptoCapApplied, true);
+  assert.equal(result.allocationToman.tabdeal_crypto_accumulation, 0);
+  assert.equal(result.allocationToman.emergency_reserve, 550_000);
+  assert.ok(result.projectedCryptoShareBasisPoints <= 2_000);
+});
+
+test("strategy and market readiness do not bypass missing portfolio risk snapshots", () => {
+  const result = allocateWeeklyContribution({
+    weeklyContributionToman: 1_000_000,
+    emergencyReserveBalanceToman: 10_000_000,
+    monthlyEssentialExpensesToman: 10_000_000,
+    portfolioDrawdownPct: 0,
+    marketDataReady: true,
+    strategyQualified: true
+  });
+
+  assert.equal(result.deploymentStatus, "waiting_for_portfolio_risk_and_exposure_snapshot");
+  assert.equal(result.orderAuthorized, false);
+});
