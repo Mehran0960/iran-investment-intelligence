@@ -1,0 +1,67 @@
+{
+  "policy_version": 1,
+  "as_of": "2026-12-13",
+  "currency": "TOMAN",
+  "planned_weekly_contribution_toman": 1000000,
+  "initial_verified_emergency_reserve_toman": 0,
+  "allocation_step_toman": 10000,
+  "reserve": {
+    "instrument": "separate_on_demand_bank_account",
+    "counts_only_ring_fenced_cash": true,
+    "one_month_threshold": 1,
+    "full_target_months": 3,
+    "monthly_essential_expenses_toman": null,
+    "unknown_expenses_policy": "remain_in_initial_reserve_building_phase"
+  },
+  "contribution_weights_basis_points": {
+    "reserve_building_under_one_month": {
+      "emergency_reserve": 7000,
+      "mofid_bourse_accumulation": 2000,
+      "tabdeal_crypto_accumulation": 1000
+    },
+    "reserve_between_one_and_three_months": {
+      "emergency_reserve": 4000,
+      "mofid_bourse_accumulation": 4500,
+      "tabdeal_crypto_accumulation": 1500
+    },
+    "reserve_at_least_three_months": {
+      "emergency_reserve": 2000,
+      "mofid_bourse_accumulation": 6000,
+      "tabdeal_crypto_accumulation": 2000
+    },
+    "drawdown_protection": {
+      "emergency_reserve": 10000,
+      "mofid_bourse_accumulation": 0,
+      "tabdeal_crypto_accumulation": 0
+    }
+  },
+  "risk": {
+    "portfolio_drawdown_pause_pct": 20,
+    "crypto_max_share_of_invested_assets_pct": 20,
+    "leverage_allowed": false,
+    "shorting_allowed": false,
+    "borrowing_allowed": false
+  },
+  "execution": {
+    "automatic_transfers_enabled": false,
+    "automatic_orders_enabled": false,
+    "live_trading_enabled": false,
+    "withdrawals_enabled": false,
+    "order_authorized": false,
+    "default_market_data_ready": false,
+    "default_strategy_qualified": false
+  },
+  "deployment": {
+    "mofid_minimum_order_toman_from_current_repo_parameter": 500000,
+    "tabdeal_minimum_order_toman": null,
+    "policy": "accumulate_until_current_venue_minimums_and_all_validation_gates_are_verified",
+    "minimums_must_be_rechecked_before_any_order": true
+  },
+  "notes": [
+    "The weekly 1,000,000 Toman budget is a planning assumption, not an instruction to borrow or contribute when cash is unavailable.",
+    "The user's variable, unring-fenced cash balance is not counted as emergency reserve.",
+    "Investment contribution buckets are accruals only until independent strategy, data, liquidity, fee and venue checks pass.",
+    "The 20 percent drawdown threshold pauses new risk contributions; it does not trigger an automatic sale.",
+    "The allocation weights are provisional operating rules and may be changed only through a documented, tested policy revision."
+  ]
+}
