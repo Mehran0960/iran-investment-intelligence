@@ -61,3 +61,10 @@ No buy/sell instruction is produced unless the underlying data are fresh, comple
 - The Mofid-only endpoint is intentionally separate from shared `/trading-context`; Tabdeal receives no Tehran-equity flow labels or Mofid candidates.
 - These are research snapshots, not orders. No private account data is imported; every record keeps live-order and broker-order authority disabled. The 110/110 success metric describes the selected turnover-weighted sample, not the entire market.
 - Mofid's after-hours flow scan is scheduled at 18:45 Tehran, followed by its daily opportunity review at 19:00 Tehran.
+
+
+### Mofid ingestion verified — 2026-12-14 20:30 UTC
+
+After the first scheduled attempt rejected seven explicitly incomplete ClientType rows, Mofid Worker version 46 was deployed. The 20:30 UTC full collection returned `flow.status=SYNCED` for the latest 110-observation report and `daily.status=UNCHANGED`. D1 now verifies two flow runs, 14 asset-class summaries, 151 instrument observations (41 initial-seed rows + 110 latest rows), two daily runs and four candidate rows.
+
+The latest `/mofid-research` response is HTTP 200 and remains research-only. The shared `/trading-context` response remains independent of Tehran equity/fund flow data. No private broker data or orders are involved. One automatic sync confirms the integration path works; continue monitoring several consecutive sessions before treating the feed as operationally reliable.
