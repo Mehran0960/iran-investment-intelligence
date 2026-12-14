@@ -1,0 +1,186 @@
+name: Iran market end-of-day collector
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 13:15 Tehran (09:45 UTC), after the regular equity session close.
+    - cron: "45 9 * * 0-3,6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iran-market-eod-collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Collect TSETMC end-of-day market snapshot
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: "10dc992b8d84b77f509975e21ce5499d"
+          D1_DATABASE_ID: "11d3472f-a95d-4648-9807-7d6ab85b8756"
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs/promises";
+
+          const startedAt = Date.now();
+          const now = new Date();
+          const parts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit"
+          }).formatToParts(now);
+          const p = Object.fromEntries(parts.filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+          const tehranDate = `${p.year}-${p.month}-${p.day}`;
+          const capturedAt = Date.now();
+          const headers = {
+            "user-agent": "iran-investment-intelligence-eod/1.0",
+            "accept": "application/json,text/plain,*/*",
+            "referer": "https://www.tsetmc.com/"
+          };
+
+          const params = new URLSearchParams();
+          params.set("market", "0");
+          params.set("industrialGroup", "");
+          for (let i = 0; i < 9; i++) params.set(`paperTypes[${i}]`, String(i + 1));
+          params.set("showTraded", "false");
+          params.set("withBestLimits", "false");
+          params.set("hEven", "0");
+          params.set("RefID", "0");
+
+          const sources = [
+            { name: "tsetmc-cdn", url: "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?" + params },
+            { name: "tsetmc-cdn10", url: "https://cdn10.tsetmc.com/api/ClosingPrice/GetMarketWatch?" + params }
+          ];
+          let chosen = null;
+          const diagnostics = [];
+          for (const source of sources) {
+            try {
+              const response = await fetch(source.url, {
+                headers, redirect: "follow", signal: AbortSignal.timeout(18000)
+              });
+              const text = await response.text();
+              let payload = null;
+              try { payload = JSON.parse(text); } catch {}
+              const rows = Array.isArray(payload?.marketwatch) ? payload.marketwatch : [];
+              const currentRows = rows.filter(r => String(r?.dEven) === tehranDate.replaceAll("-", ""));
+              diagnostics.push({
+                source: source.name, status: response.status, bytes: Buffer.byteLength(text),
+                validJson: !!payload, rowCount: rows.length, sameDayRows: currentRows.length
+              });
+              if (response.ok && currentRows.length >= 25) {
+                chosen = { source: source.name, rows: currentRows, payload };
+                break;
+              }
+            } catch (error) {
+              diagnostics.push({ source: source.name, error: String(error?.name || error) });
+            }
+          }
+
+          const overviewResult = await (async () => {
+            try {
+              const r = await fetch("https://cdn.tsetmc.com/api/MarketData/GetMarketOverview/0", {
+                headers, signal: AbortSignal.timeout(10000)
+              });
+              const body = await r.text();
+              let json = null; try { json = JSON.parse(body); } catch {}
+              return { status: r.status, payload: json };
+            } catch (e) { return { status: null, error: String(e?.name || e) }; }
+          })();
+
+          const num = v => {
+            if (v === null || v === undefined || v === "") return null;
+            const n = Number(v); return Number.isFinite(n) ? n : null;
+          };
+          const rows = (chosen?.rows || []).map(r => ({
+            ins_code: String(r.insCode ?? ""),
+            symbol: String(r.lVal18AFC ?? "").trim(),
+            instrument_name: String(r.lVal30 ?? r.lVal18AFC ?? "").trim(),
+            close_price: num(r.pClosing),
+            last_price: num(r.pDrCotVal),
+            open_price: num(r.pFirst),
+            high_price: num(r.pMax),
+            low_price: num(r.pMin),
+            previous_close: num(r.priceYesterday),
+            change_pct: num(r.pClosing) !== null && num(r.priceYesterday)
+              ? (num(r.pClosing) / num(r.priceYesterday) - 1) * 100 : null,
+            traded_volume: num(r.qTotTran5J),
+            traded_value: num(r.qTotCap),
+            trade_count: num(r.zTotTran),
+            is_closed: r.iClose === true || Number(r.iClose) === 1 ? 1 : 0,
+            raw_json: JSON.stringify(r)
+          })).filter(r => /^\d{5,24}$/.test(r.ins_code) && r.symbol);
+
+          const valid = !!chosen && rows.length >= 25;
+          const out = {
+            collected_at: new Date(capturedAt).toISOString(),
+            tehran_trade_date: tehranDate,
+            source: chosen?.source || null,
+            status: valid ? "COLLECTED" : "NO_VALID_SAME_DAY_SNAPSHOT",
+            diagnostics,
+            market_overview: overviewResult,
+            row_count: rows.length,
+            rows
+          };
+          await fs.mkdir("artifacts", { recursive: true });
+          await fs.writeFile("artifacts/iran-market-eod.json", JSON.stringify(out));
+
+          if (valid && process.env.CLOUDFLARE_API_TOKEN) {
+            const endpoint = `https://api.cloudflare.com/client/v4/accounts/${process.env.CF_ACCOUNT_ID}/d1/database/${process.env.D1_DATABASE_ID}/query`;
+            const auth = { "authorization": `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" };
+            const write = async (sql, params = []) => {
+              const response = await fetch(endpoint, {
+                method: "POST", headers: auth, body: JSON.stringify({ sql, params })
+              });
+              const result = await response.json();
+              if (!response.ok || !result.success) throw new Error(JSON.stringify(result.errors || result));
+            };
+            const insertRows = async (table, columns, values, conflict) => {
+              const width = columns.length;
+              const chunkSize = Math.floor(900 / width);
+              for (let offset = 0; offset < values.length; offset += chunkSize) {
+                const batch = values.slice(offset, offset + chunkSize);
+                const tuples = batch.map(() => `(${columns.map(() => "?").join(",")})`).join(",");
+                await write(`INSERT INTO ${table} (${columns.join(",")}) VALUES ${tuples} ON CONFLICT ${conflict}`, batch.flat());
+              }
+            };
+            const snapCols = ["trade_date","captured_at_ms","source","ins_code","symbol","instrument_name","close_price","last_price","open_price","high_price","low_price","previous_close","change_pct","traded_volume","traded_value","trade_count","is_closed","raw_json"];
+            const snapValues = rows.map(r => [tehranDate,capturedAt,chosen.source,r.ins_code,r.symbol,r.instrument_name,r.close_price,r.last_price,r.open_price,r.high_price,r.low_price,r.previous_close,r.change_pct,r.traded_volume,r.traded_value,r.trade_count,r.is_closed,r.raw_json]);
+            await insertRows("iran_eod_snapshots", snapCols, snapValues, "(trade_date,source,ins_code) DO UPDATE SET captured_at_ms=excluded.captured_at_ms,symbol=excluded.symbol,instrument_name=excluded.instrument_name,close_price=excluded.close_price,last_price=excluded.last_price,open_price=excluded.open_price,high_price=excluded.high_price,low_price=excluded.low_price,previous_close=excluded.previous_close,change_pct=excluded.change_pct,traded_volume=excluded.traded_volume,traded_value=excluded.traded_value,trade_count=excluded.trade_count,is_closed=excluded.is_closed,raw_json=excluded.raw_json");
+
+            const barCols = ["symbol","trade_date","open_price","high_price","low_price","close_price","traded_volume","traded_value","trade_count","source","captured_at_ms"];
+            const barValues = rows.map(r => [r.symbol,tehranDate,r.open_price,r.high_price,r.low_price,r.close_price,r.traded_volume,r.traded_value,r.trade_count,chosen.source,capturedAt]);
+            await insertRows("iran_daily_bars", barCols, barValues, "(symbol,trade_date,source) DO UPDATE SET open_price=excluded.open_price,high_price=excluded.high_price,low_price=excluded.low_price,close_price=excluded.close_price,traded_volume=excluded.traded_volume,traded_value=excluded.traded_value,trade_count=excluded.trade_count,captured_at_ms=excluded.captured_at_ms");
+
+            const overview = overviewResult.payload?.marketOverview || {};
+            const advancers = rows.filter(r => (r.change_pct ?? 0) > 0).length;
+            const decliners = rows.filter(r => (r.change_pct ?? 0) < 0).length;
+            const unchanged = rows.length - advancers - decliners;
+            const contextCols = ["trade_date","captured_at_ms","source","total_symbols","valid_symbols","advancers","decliners","unchanged","total_traded_value","index_value","index_change","equal_weighted_index_value","equal_weighted_index_change","raw_json"];
+            const contextValues = [tehranDate,capturedAt,chosen.source,rows.length,rows.length,advancers,decliners,unchanged,rows.reduce((s,r)=>s+(r.traded_value||0),0),num(overview.indexLastValue),num(overview.indexChange),num(overview.indexEqualWeightedLastValue),num(overview.indexEqualWeightedChange),JSON.stringify(overview)];
+            await write(`INSERT INTO iran_market_daily_context (${contextCols.join(",")}) VALUES (${contextCols.map(()=>"?").join(",")}) ON CONFLICT(trade_date,source) DO UPDATE SET captured_at_ms=excluded.captured_at_ms,total_symbols=excluded.total_symbols,valid_symbols=excluded.valid_symbols,advancers=excluded.advancers,decliners=excluded.decliners,unchanged=excluded.unchanged,total_traded_value=excluded.total_traded_value,index_value=excluded.index_value,index_change=excluded.index_change,equal_weighted_index_value=excluded.equal_weighted_index_value,equal_weighted_index_change=excluded.equal_weighted_index_change,raw_json=excluded.raw_json`, contextValues);
+            out.d1_persisted = true;
+            await fs.writeFile("artifacts/iran-market-eod.json", JSON.stringify(out));
+          } else {
+            out.d1_persisted = false;
+            out.persistence_note = process.env.CLOUDFLARE_API_TOKEN ? "No valid same-day rows" : "CLOUDFLARE_API_TOKEN secret is not configured";
+            await fs.writeFile("artifacts/iran-market-eod.json", JSON.stringify(out));
+          }
+
+          console.log(JSON.stringify({
+            status: out.status, tradeDate: tehranDate, source: out.source,
+            rowCount: out.row_count, d1Persisted: !!out.d1_persisted, diagnostics,
+            elapsedMs: Date.now() - startedAt
+          }));
+          if (!valid) process.exitCode = 1;
+          NODE
+      - name: Upload collection evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iran-market-eod-${{ github.run_id }}
+          path: artifacts/iran-market-eod.json
+          if-no-files-found: ignore
+          retention-days: 14
