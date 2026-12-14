@@ -51,6 +51,8 @@ The following read-only path is now implemented:
 3. Cloudflare Worker `mofid-cross-asset-watch` version **46** is deployed with D1/KV/AI bindings intact. On its existing full-collection cycle (15-minute cadence), it fetches these two public reports, validates age/schema/sample bounds/no-order flags, and inserts them into D1 idempotently by scan ID.
 4. The Worker exposes `GET https://mofid-cross-asset-watch.m-hoseyni-6966.workers.dev/mofid-research`. The endpoint has been verified with HTTP 200 and returns the seeded flow run, seven asset-class summaries, accumulation/distribution watchlists, the daily run and its two research candidates.
 
+The first verified automatic ingestion totals after the 20:30 UTC cycle are **2 flow runs, 14 asset-class summaries, 151 instrument observations, 2 daily-scan runs and 4 ranked candidate rows**. The 151 flow observation rows are the 41-row initial seed plus the latest complete 110-row report. The latest run is served from `/mofid-research` with every order-authority flag off.
+
 The initial central D1 seed remains:
 - 1 flow-scan run, 7 asset-class summaries and 41 watchlist observations.
 - 1 daily-scan run and 2 ranked research candidates.
