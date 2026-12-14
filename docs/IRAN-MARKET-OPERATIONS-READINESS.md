@@ -14,7 +14,7 @@ This repository prepares a read-only research and end-of-day data pipeline. It d
 ## Storage
 The additive migration `migrations/0001_iran_market_eod.sql` creates:
 - `iran_eod_snapshots`: normalized plus raw per-instrument EOD snapshot.
-- `iran_daily_bars`: daily OHLCV-like rows sourced from TSETMC market watch.
+- `iran_daily_bars`: daily OHLCV-like rows sourced from TSETMC's date-scoped daily-history endpoint.
 - `iran_market_daily_context`: breadth and index context.
 - `iran_codal_filings`: reserved for normalized Codal disclosures.
 - `iran_source_runs`: source-health audit trail.
@@ -22,12 +22,20 @@ The additive migration `migrations/0001_iran_market_eod.sql` creates:
 Existing tables and workers are not replaced.
 
 ## Collection workflow
-`.github/workflows/iran-market-eod-collector.yml` runs at 13:15 Tehran time on regular market weekdays and can be manually dispatched. It collects same-day TSETMC market-watch rows, saves a JSON artifact, and writes normalized records to D1 only when the `CLOUDFLARE_API_TOKEN` GitHub Actions secret exists.
+- GitHub Actions workflow: `.github/workflows/iran-market-eod-collector.yml`.
+- Schedule: 13:15 Tehran time, Saturday through Wednesday; manual dispatch is also enabled.
+- The workflow invokes the Cloudflare Worker `iran-market-eod-collector`; the Worker has a direct D1 binding and writes to the database without exposing a D1 API token to GitHub.
+- The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
+- The collector is idempotent per Tehran trade date: after a successful run, additional calls for that date return `ALREADY_COLLECTED`.
+- The Cloudflare account has reached its Workers Free cron-trigger limit, so GitHub Actions provides the daily trigger. No additional Cloudflare cron was added.
+- The previous `CLOUDFLARE_API_TOKEN` GitHub secret is no longer used by this workflow; the Worker writes through its D1 binding.
 
-Required secret:
-- `CLOUDFLARE_API_TOKEN`: Cloudflare API token scoped to this account with D1 Edit permission only.
-
-Set it in GitHub repository Settings -> Secrets and variables -> Actions. Never commit it or send it in chat. Without it, collection evidence is still uploaded as an artifact, but D1 remains unchanged.
+## First end-to-end validation
+- Trade date: 2026-12-14.
+- Source: `tsetmc-cdn-eod-history`.
+- Valid instruments persisted: 2,621.
+- D1 verification: 2,621 rows in `iran_eod_snapshots`, 2,621 in `iran_daily_bars`, one market-context row, and one successful source-run audit row.
+- The GitHub Actions-to-Worker bridge also completed successfully. This confirms one successful session, not yet long-term source reliability.
 
 ## Known limitations
 - TSETMC CDN endpoints are public but undocumented/unstable; official `webgw.tse.ir` has been observed to be unreachable from some non-Iran egress locations.
