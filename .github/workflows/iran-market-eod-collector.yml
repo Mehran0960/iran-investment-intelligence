@@ -41,18 +41,10 @@ jobs:
             "referer": "https://www.tsetmc.com/"
           };
 
-          const params = new URLSearchParams();
-          params.set("market", "0");
-          params.set("industrialGroup", "");
-          for (let i = 0; i < 9; i++) params.set(`paperTypes[${i}]`, String(i + 1));
-          params.set("showTraded", "false");
-          params.set("withBestLimits", "false");
-          params.set("hEven", "0");
-          params.set("RefID", "0");
-
+          const requestedDate = tehranDate.replaceAll("-", "");
           const sources = [
-            { name: "tsetmc-cdn", url: "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?" + params },
-            { name: "tsetmc-cdn10", url: "https://cdn10.tsetmc.com/api/ClosingPrice/GetMarketWatch?" + params }
+            { name: "tsetmc-cdn-eod-history", url: `https://cdn.tsetmc.com/api/ClosingPrice/GetInstrmentsHistoryInDay/${requestedDate}` },
+            { name: "tsetmc-cdn10-eod-history", url: `https://cdn10.tsetmc.com/api/ClosingPrice/GetInstrmentsHistoryInDay/${requestedDate}` }
           ];
           let chosen = null;
           const diagnostics = [];
@@ -64,21 +56,25 @@ jobs:
               const text = await response.text();
               let payload = null;
               try { payload = JSON.parse(text); } catch {}
-              const rows = Array.isArray(payload?.marketwatch) ? payload.marketwatch : [];
-              const currentRows = rows.filter(r => String(r?.dEven) === tehranDate.replaceAll("-", ""));
+              const history = Array.isArray(payload?.closingPriceDailyHistoryWithInstDetails)
+                ? payload.closingPriceDailyHistoryWithInstDetails : [];
+              const validRows = history.filter(r =>
+                String(r?.insCode ?? "").length >= 5 &&
+                Number(r?.pClosing ?? 0) > 0
+              );
               diagnostics.push({
                 source: source.name, status: response.status, bytes: Buffer.byteLength(text),
-                validJson: !!payload, rowCount: rows.length, sameDayRows: currentRows.length
+                validJson: !!payload, rowCount: history.length, validRows: validRows.length,
+                requestedTradeDate: requestedDate
               });
-              if (response.ok && currentRows.length >= 25) {
-                chosen = { source: source.name, rows: currentRows, payload };
+              if (response.ok && validRows.length >= 25) {
+                chosen = { source: source.name, rows: validRows, payload };
                 break;
               }
             } catch (error) {
               diagnostics.push({ source: source.name, error: String(error?.name || error) });
             }
           }
-
           const overviewResult = await (async () => {
             try {
               const r = await fetch("https://cdn.tsetmc.com/api/MarketData/GetMarketOverview/0", {
@@ -100,9 +96,9 @@ jobs:
             instrument_name: String(r.lVal30 ?? r.lVal18AFC ?? "").trim(),
             close_price: num(r.pClosing),
             last_price: num(r.pDrCotVal),
-            open_price: num(r.pFirst),
-            high_price: num(r.pMax),
-            low_price: num(r.pMin),
+            open_price: num(r.priceFirst),
+            high_price: num(r.priceMax),
+            low_price: num(r.priceMin),
             previous_close: num(r.priceYesterday),
             change_pct: num(r.pClosing) !== null && num(r.priceYesterday)
               ? (num(r.pClosing) / num(r.priceYesterday) - 1) * 100 : null,
