@@ -1,35 +1,22 @@
 const DEFAULT_MAX_AGE_MS = 30 * 60_000;
 const MAX_FUTURE_SKEW_MS = 5 * 60_000;
-const REQUIRED_QUALITY_CHECKS = [
-  "monitor",
-  "quotes",
-  "news",
-  "calendar",
-  "primary_sources"
-];
+const REQUIRED_QUALITY_CHECKS = Object.freeze([
+  "monitor", "quotes", "news", "calendar", "primary_sources"
+]);
 
 function unavailable(reason) {
   return Object.freeze({
-    status: "UNAVAILABLE",
-    reason,
-    capturedAtMs: null,
-    ageMs: null,
-    canInformResearch: false,
-    context: null
+    status: "UNAVAILABLE", reason, capturedAtMs: null, ageMs: null,
+    canInformResearch: false, context: null
   });
 }
 
 /**
- * Read the shared cross-asset research context.
- *
- * This adapter is deliberately read-only. It never interprets headlines as
- * orders, never creates a BUY/SELL instruction, and fails closed on stale,
- * malformed, degraded, or authority-bearing payloads.
+ * Read the existing Mofid cross-asset Worker contract.
+ * This adapter is read-only and grants no trade or execution authority.
  */
 export async function fetchSharedMarketContext({
-  baseUrl,
-  fetchImpl = globalThis.fetch,
-  nowMs = Date.now(),
+  baseUrl, fetchImpl = globalThis.fetch, nowMs = Date.now(),
   maxAgeMs = DEFAULT_MAX_AGE_MS
 } = {}) {
   if (typeof fetchImpl !== "function" ||
@@ -61,22 +48,17 @@ export async function fetchSharedMarketContext({
   } catch {
     return unavailable("SOURCE_REQUEST_FAILED");
   }
-
-  if (!response || response.ok !== true) {
-    return unavailable("SOURCE_HTTP_ERROR");
-  }
+  if (!response || response.ok !== true) return unavailable("SOURCE_HTTP_ERROR");
 
   let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    return unavailable("INVALID_JSON");
-  }
+  try { payload = await response.json(); }
+  catch { return unavailable("INVALID_JSON"); }
 
+  // Match the producer contract consumed by Mofid and Tabdeal. Do not invent
+  // a separate "purpose" field: the deployed Worker does not publish one.
   if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
       payload.schema_version !== 1 ||
-      payload.service !== "mofid-cross-asset-watch" ||
-      payload.purpose !== "SHARED_CROSS_ASSET_RESEARCH_CONTEXT_ONLY") {
+      payload.service !== "mofid-cross-asset-watch") {
     return unavailable("INVALID_CONTEXT_CONTRACT");
   }
 
@@ -85,23 +67,19 @@ export async function fetchSharedMarketContext({
       capturedAtMs > nowMs + MAX_FUTURE_SKEW_MS) {
     return unavailable("INVALID_CONTEXT_TIMESTAMP");
   }
-
   const ageMs = Math.max(0, nowMs - capturedAtMs);
   if (ageMs > maxAgeMs) {
     return Object.freeze({
-      status: "STALE",
-      reason: "CONTEXT_EXCEEDS_MAX_AGE",
-      capturedAtMs,
-      ageMs,
-      canInformResearch: false,
-      context: null
+      status: "STALE", reason: "CONTEXT_EXCEEDS_MAX_AGE",
+      capturedAtMs, ageMs, canInformResearch: false, context: null
     });
   }
 
   const authority = payload.decision_authority;
   if (!authority || authority.order_authorized !== false ||
       authority.live_orders_enabled !== false ||
-      authority.buy_sell_instruction !== null) {
+      authority.buy_sell_instruction !== null ||
+      authority.probability !== null) {
     return unavailable("DECISION_AUTHORITY_CONTRACT_VIOLATION");
   }
 
@@ -115,10 +93,7 @@ export async function fetchSharedMarketContext({
   return Object.freeze({
     status: researchReady ? "READY" : "DEGRADED",
     reason: researchReady ? null : "REQUIRED_QUALITY_GATES_NOT_PASSED",
-    capturedAtMs,
-    ageMs,
-    canInformResearch: researchReady,
-    context: payload
+    capturedAtMs, ageMs, canInformResearch: researchReady, context: payload
   });
 }
 
