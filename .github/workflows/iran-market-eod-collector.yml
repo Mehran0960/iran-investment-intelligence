@@ -2,10 +2,6 @@ name: Iran market end-of-day collector
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/iran-market-eod-collector.yml"
   schedule:
     - cron: "45 9 * * 0-3,6"
 
