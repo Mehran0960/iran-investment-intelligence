@@ -1,0 +1,98 @@
+name: TSETMC source reachability probe
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Tehran market opens at 09:00 (UTC+03:30).
+    - cron: "30 5 * * 0-3,6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tsetmc-source-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe public market-data endpoints
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = {
+            "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            "accept": "application/json,text/plain,*/*",
+            "referer": "https://www.tsetmc.com/"
+          };
+
+          const cdn = new URL("https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch");
+          cdn.searchParams.set("market", "0");
+          cdn.searchParams.set("industrialGroup", "");
+          for (let i = 0; i < 9; i++) cdn.searchParams.set(`paperTypes[${i}]`, String(i + 1));
+          cdn.searchParams.set("showTraded", "false");
+          cdn.searchParams.set("withBestLimits", "false");
+          cdn.searchParams.set("hEven", "0");
+          cdn.searchParams.set("RefID", "0");
+
+          const endpoints = [
+            { name: "tsetmc-cdn", url: cdn.toString(), kind: "json" },
+            { name: "tsetmc-cdn10", url: cdn.toString().replace("cdn.tsetmc.com", "cdn10.tsetmc.com"), kind: "json" },
+            { name: "official-tse-webgw", url: "https://webgw.tse.ir/InstrumentProvider/api/v1/MarketWatch/MarketWatchCash/fa", kind: "json" },
+            { name: "legacy-tsetmc", url: "https://old.tsetmc.com/tsev2/data/MarketWatchInit.aspx", kind: "text" }
+          ];
+
+          let usable = 0;
+          for (const endpoint of endpoints) {
+            const started = Date.now();
+            try {
+              const response = await fetch(endpoint.url, {
+                headers,
+                redirect: "follow",
+                signal: AbortSignal.timeout(18000)
+              });
+              const body = await response.text();
+              let rowCount = null;
+              let topLevelKeys = [];
+              let validJson = false;
+              if (endpoint.kind === "json") {
+                try {
+                  const payload = JSON.parse(body);
+                  validJson = true;
+                  topLevelKeys = Object.keys(payload || {}).slice(0, 12);
+                  const rows = Array.isArray(payload?.marketwatch) ? payload.marketwatch
+                    : Array.isArray(payload?.Items) ? payload.Items
+                    : Array.isArray(payload?.items) ? payload.items
+                    : Array.isArray(payload?.data) ? payload.data : [];
+                  rowCount = rows.length;
+                  if (response.ok && rowCount >= 25) usable++;
+                } catch {}
+              } else if (response.ok && body.length > 10000) {
+                usable++;
+              }
+              console.log(JSON.stringify({
+                source: endpoint.name,
+                status: response.status,
+                ok: response.ok,
+                bytes: Buffer.byteLength(body),
+                validJson,
+                rowCount,
+                topLevelKeys,
+                elapsedMs: Date.now() - started,
+                error: response.ok ? null : body.slice(0, 180).replace(/\s+/g, " ")
+              }));
+            } catch (error) {
+              console.log(JSON.stringify({
+                source: endpoint.name,
+                status: null,
+                ok: false,
+                elapsedMs: Date.now() - started,
+                error: String(error?.name || error).slice(0, 180)
+              }));
+            }
+          }
+          console.log(JSON.stringify({ usableSources: usable, totalSources: endpoints.length }));
+          if (usable === 0) process.exitCode = 1;
+          NODE
