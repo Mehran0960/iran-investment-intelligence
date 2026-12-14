@@ -23,9 +23,9 @@ Existing tables and workers are not replaced.
 
 ## Collection workflow
 - GitHub Actions workflow: `.github/workflows/iran-market-eod-collector.yml`.
-- Schedule: 13:15 Tehran time, Saturday through Wednesday; manual dispatch is also enabled.
+- Schedule: 14:00 Tehran time, Saturday through Wednesday; manual dispatch is also enabled. The 30-minute post-close buffer is intended to include the closing-trade phase and allow final daily records to settle.
 - The workflow invokes the Cloudflare Worker `iran-market-eod-collector`; the Worker has a direct D1 binding and writes to the database without exposing a D1 API token to GitHub.
-- The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, refuses collection before 13:15 Tehran time, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
+- The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, refuses collection before 14:00 Tehran time, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
 - The collector is idempotent per Tehran trade date: after a successful run, additional calls for that date return `ALREADY_COLLECTED`.
 - The Cloudflare account has reached its Workers Free cron-trigger limit, so GitHub Actions provides the daily trigger. No additional Cloudflare cron was added.
 - The previous `CLOUDFLARE_API_TOKEN` GitHub secret is no longer used by this workflow; the Worker writes through its D1 binding.
