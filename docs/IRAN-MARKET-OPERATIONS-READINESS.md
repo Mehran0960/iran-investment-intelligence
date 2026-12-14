@@ -19,7 +19,7 @@ The additive migration `migrations/0001_iran_market_eod.sql` creates:
 - `iran_codal_filings`: reserved for normalized Codal disclosures.
 - `iran_source_runs`: source-health audit trail.
 
-Existing tables and workers are not replaced.
+Migration `migrations/0002_mofid_research_snapshots.sql` adds the read-only Mofid research tables documented in `docs/MOFID-RESEARCH-SNAPSHOT-INGESTION.md`: flow scan runs, asset-class summaries, instrument watchlist observations, daily opportunity runs and ranked research candidates. These tables are seeded with the 2026-12-14 successful Mofid scans; recurring automated publication is not yet enabled. All order-authority flags remain false.\n\nExisting tables and workers are not replaced.
 
 ## Collection workflow
 - GitHub Actions workflow: `.github/workflows/iran-market-eod-collector.yml`.
@@ -45,7 +45,7 @@ Existing tables and workers are not replaced.
 - A preliminary historical load currently contains 4,624 daily bars across only five sessions (2026-11-17 through 2026-12-13). This is far short of the 60-120-session target; historical endpoint availability was intermittent, so do not treat this sample as a sufficient trend history.
 - No public historical-write endpoint is left enabled. The remaining backfill must be run through an authenticated/controlled pipeline.
 - Full intraday order-book history and Codal filings are not yet integrated.
-- The EOD source must pass repeated validation before signals can be labelled executable.
+- The EOD source must pass repeated validation before signals can be labelled executable. The first Mofid flow/daily-scan seed is research-only and does not change this gate.
 - Daily prices are Rial. Convert to Toman only in the final presentation, retaining raw Rial values.
 
 ## Operational decision rule
