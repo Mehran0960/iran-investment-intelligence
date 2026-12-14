@@ -50,3 +50,14 @@ Migration `migrations/0002_mofid_research_snapshots.sql` adds the read-only Mofi
 
 ## Operational decision rule
 No buy/sell instruction is produced unless the underlying data are fresh, complete enough, timestamped, unit-checked, and cross-validated. If those gates fail, report `DATA_INSUFFICIENT` and do not issue an order price.
+
+
+## Mofid research integration (read-only)
+
+- The shared D1 database now includes additive Mofid research tables for after-hours historical ClientType flow, asset-class summaries, instrument watchlists, daily opportunity runs and ranked research candidates. Schema: `migrations/0002_mofid_research_snapshots.sql`.
+- Cloudflare Worker `mofid-cross-asset-watch` version **44** exposes `GET /mofid-research`. The endpoint has been verified with HTTP 200 and currently reads the 2026-12-14 seed: 1 flow run, 7 class summaries, 41 instrument observations, 1 daily run and 2 non-paper-eligible research candidates.
+- Mofid publishes the daily scan and after-hours flow report as public JSON snapshots. The flow report uses the GitHub Contents API body upload to avoid Git CLI argument limits for the full 110-instrument report. The next publication run is being verified.
+- The Worker imports these reports on its existing 15-minute full collection cycle. The first scheduled post-deployment D1 refresh has not yet been observed; do not describe the recurring sync as long-term proven until it appears in the source audit/scan tables.
+- The Mofid-only endpoint is intentionally separate from shared `/trading-context`; Tabdeal receives no Tehran-equity flow labels or Mofid candidates.
+- These are research snapshots, not orders. No private account data is imported; every record keeps live-order and broker-order authority disabled. The 110/110 success metric describes the selected turnover-weighted sample, not the entire market.
+- Mofid's after-hours flow scan is scheduled at 18:45 Tehran, followed by its daily opportunity review at 19:00 Tehran.
