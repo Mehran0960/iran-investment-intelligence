@@ -48,7 +48,7 @@ The following read-only path is now implemented:
 
 1. The Mofid daily opportunity workflow publishes `data/latest-daily-opportunity-scan.json` using the GitHub Contents API after validating that live trading and private account data are disabled. The publication has completed successfully.
 2. The after-hours flow workflow publishes `data/latest-afterhours-flow-scan.json` through the same Contents API path after validating `DATA_COVERAGE_OK` and no-order flags. The public file is seeded from the verified D1 snapshot; the latest recurring workflow run is still being verified.
-3. Cloudflare Worker `mofid-cross-asset-watch` version **44** is deployed with D1/KV/AI bindings intact. On its existing full-collection cycle (15-minute cadence), it fetches these two public reports, validates age/schema/sample bounds/no-order flags, and inserts them into D1 idempotently by scan ID.
+3. Cloudflare Worker `mofid-cross-asset-watch` version **45** is deployed with D1/KV/AI bindings intact. On its existing full-collection cycle (15-minute cadence), it fetches these two public reports, validates age/schema/sample bounds/no-order flags, and inserts them into D1 idempotently by scan ID.
 4. The Worker exposes `GET https://mofid-cross-asset-watch.m-hoseyni-6966.workers.dev/mofid-research`. The endpoint has been verified with HTTP 200 and returns the seeded flow run, seven asset-class summaries, accumulation/distribution watchlists, the daily run and its two research candidates.
 
 The initial central D1 seed remains:
