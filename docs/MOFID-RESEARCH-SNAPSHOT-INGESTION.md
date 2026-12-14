@@ -42,6 +42,25 @@ The flow report's market-watch freshness field is `STALE` because the report was
 - Shared global context was `RESEARCH_CONTEXT_READY` for research, with global regime `RISK_OFF`; it cannot override local market or strategy gates.
 - Live trading remains disabled; no broker account data was used and no broker order was submitted.
 
-## Automation boundary
+## Automation and current operational status
 
-The 2026-12-14 seed was transferred from the successful GitHub Actions artifacts and verified in D1. **Recurring automatic publication from the Mofid workflow into these tables is not yet enabled.** The next integration step must provide an authenticated or otherwise controlled ingestion path, preserve scan provenance/idempotency, and test that failed or duplicate deliveries cannot overwrite valid evidence. Until that is done, treat these rows as an initial central snapshot, not a continuous Mofid feed.
+The following read-only path is now implemented:
+
+1. The Mofid daily opportunity workflow publishes `data/latest-daily-opportunity-scan.json` using the GitHub Contents API after validating that live trading and private account data are disabled. The publication has completed successfully.
+2. The after-hours flow workflow publishes `data/latest-afterhours-flow-scan.json` through the same Contents API path after validating `DATA_COVERAGE_OK` and no-order flags. The public file is seeded from the verified D1 snapshot; the latest recurring workflow run is still being verified.
+3. Cloudflare Worker `mofid-cross-asset-watch` version **44** is deployed with D1/KV/AI bindings intact. On its existing full-collection cycle (15-minute cadence), it fetches these two public reports, validates age/schema/sample bounds/no-order flags, and inserts them into D1 idempotently by scan ID.
+4. The Worker exposes `GET https://mofid-cross-asset-watch.m-hoseyni-6966.workers.dev/mofid-research`. The endpoint has been verified with HTTP 200 and returns the seeded flow run, seven asset-class summaries, accumulation/distribution watchlists, the daily run and its two research candidates.
+
+The initial central D1 seed remains:
+- 1 flow-scan run, 7 asset-class summaries and 41 watchlist observations.
+- 1 daily-scan run and 2 ranked research candidates.
+
+The first post-deployment scheduled refresh has not yet been observed. Until the next full Worker collection cycle reports a successful or idempotent sync, distinguish the verified endpoint/read path and configured automation from a verified recurring ingestion history.
+
+## Interpretation and authority
+
+- The Mofid-specific response is kept separate from shared `/trading-context`; Tabdeal does not inherit Iran-equity flow labels or Mofid candidates.
+- All rows remain research-only. The Worker does not update candidate scores, paper eligibility, market regime, broker account state or orders.
+- The endpoint always returns `research_only=true`, `affects_trade_direction=false`, `order_authorized=false`, and `live_orders_enabled=false`.
+- Legal-person flows are institutional-behaviour proxies, not named-investor attribution; real-person counterflow is a cross-check, not additive capital.
+- The 110/110 successful ClientType requests cover the selected turnover-weighted sample only, not the entire market. Class turnover coverage remains uneven.
