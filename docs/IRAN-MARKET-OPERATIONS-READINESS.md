@@ -26,6 +26,7 @@ Existing tables and workers are not replaced.
 - Schedule: 14:00 Tehran time, Saturday through Wednesday; manual dispatch is also enabled. The 30-minute post-close buffer is intended to include the closing-trade phase and allow final daily records to settle.
 - The workflow invokes the Cloudflare Worker `iran-market-eod-collector`; the Worker has a direct D1 binding and writes to the database without exposing a D1 API token to GitHub.
 - The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, refuses collection before 14:00 Tehran time, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
+- Raw snapshots retain multiple instrument classes, but market breadth is calculated only from eligible common-share and fund-unit identifiers; derivatives and debt securities are excluded. Percent change is set to null when the previous/closing price is an invalid placeholder (≤1 Rial).
 - The collector is idempotent per Tehran trade date: after a successful run, additional calls for that date return `ALREADY_COLLECTED`.
 - The Cloudflare account has reached its Workers Free cron-trigger limit, so GitHub Actions provides the daily trigger. No additional Cloudflare cron was added.
 - The previous `CLOUDFLARE_API_TOKEN` GitHub secret is no longer used by this workflow; the Worker writes through its D1 binding.
@@ -33,14 +34,17 @@ Existing tables and workers are not replaced.
 ## First end-to-end validation
 - Trade date: 2026-12-14.
 - Source: `tsetmc-cdn-eod-history`.
-- Valid instruments persisted: 2,621.
-- D1 verification: 2,621 rows in `iran_eod_snapshots`, 2,621 in `iran_daily_bars`, one market-context row, and one successful source-run audit row.
+- Raw TSETMC records persisted: 2,621.
+- D1 verification: 2,621 rows in `iran_eod_snapshots`, 2,621 current-session rows in `iran_daily_bars`, one market-context row, and one successful source-run audit row.
+- After instrument and invalid-price filtering, the 2026-12-14 market context contains 921 eligible share/fund instruments: 648 advancers, 264 decliners, and 9 unchanged. 219 records with invalid price bases have no calculated percent change.
 - The GitHub Actions-to-Worker bridge also completed successfully. This confirms one successful session, not yet long-term source reliability.
 
 ## Known limitations
 - TSETMC CDN endpoints are public but undocumented/unstable; official `webgw.tse.ir` has been observed to be unreachable from some non-Iran egress locations.
 - Current Worker `mofid-market-monitor` only collects intraday data during the Tehran equity session and currently records upstream 530/timeouts; this EOD workflow is a separate GitHub-runner route.
-- This first collector captures one EOD row per instrument per session. It does not backfill 60-120 historical sessions, full intraday order-book history, or Codal filings yet.
+- A preliminary historical load currently contains 4,624 daily bars across only five sessions (2026-11-17 through 2026-12-13). This is far short of the 60-120-session target; historical endpoint availability was intermittent, so do not treat this sample as a sufficient trend history.
+- No public historical-write endpoint is left enabled. The remaining backfill must be run through an authenticated/controlled pipeline.
+- Full intraday order-book history and Codal filings are not yet integrated.
 - The EOD source must pass repeated validation before signals can be labelled executable.
 - Daily prices are Rial. Convert to Toman only in the final presentation, retaining raw Rial values.
 
