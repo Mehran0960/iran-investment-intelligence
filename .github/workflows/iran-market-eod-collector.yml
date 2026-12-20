@@ -2,9 +2,6 @@ name: Iran market end-of-day collector
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "30 10 * * 0-3,6"
-
 permissions:
   contents: read
 
