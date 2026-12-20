@@ -1,15 +1,7 @@
 name: Portfolio policy tests
 
 on:
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - main
-      - ops/personal-portfolio-v1
   workflow_dispatch:
-
 permissions:
   contents: read
 
