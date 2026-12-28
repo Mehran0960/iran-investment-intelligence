@@ -34,8 +34,8 @@
 
 حذف اعداد از فایل‌های جاری، نسخه‌های قدیمی Commitها را پاک نمی‌کند. تاریخچهٔ فعلی مخزن عمومی ممکن است نسخه‌های قبلی تنظیمات را در خود نگه داشته باشد. بازنویسی کامل Git history می‌تواند شاخه‌ها، PRها و cloneهای موجود را مختل کند؛ بنابراین بدون تصمیم مستقل انجام نمی‌شود. این مستندات تضمین نمی‌کنند که داده‌های قدیمی از تمام نسخه‌های عمومی و forkها پاک شده‌اند.
 
-## OIDC trust boundary
+## مرز اعتماد OIDC
 
-The Worker binds authorization to the exact repository, repository owner, `main` ref, workflow file path, event type and token lifetime. It does not treat the repository name alone as proof of authorization.
+Worker مجوز را به مخزن و مالک دقیق، شاخهٔ `main`، مسیر فایل Workflow، نوع رویداد و زمان اعتبار توکن محدود می‌کند؛ صرف دانستن نام مخزن برای احراز هویت کافی نیست.
 
-**Important residual risk:** anyone who can change the trusted workflow on `main` and cause a manual run can change what that workflow does with its OIDC token. Therefore, permission to push to `main` is effectively permission to request access to the private profile and ledger. Protect `main`, keep write access restricted to the owner, and review every change to `.github/workflows/private-state-sync.yml` before running it. The Worker currently exposes no general SQL interface and uses fixed, bound queries only.
+**ریسک باقی‌مانده:** هر کسی که بتواند Workflow مورد اعتماد را در شاخهٔ `main` تغییر دهد و اجرای دستی آن را انجام دهد، می‌تواند رفتار آن را در استفاده از توکن OIDC تغییر دهد. بنابراین دسترسی نوشتن به `main` عملاً به معنی امکان درخواست دسترسی به پروفایل و دفترکل خصوصی است. دسترسی نوشتن را به مالک محدود کن، شاخهٔ `main` را محافظت کن و هر تغییر در `.github/workflows/private-state-sync.yml` را پیش از اجرا بازبینی کن. Worker رابط اجرای SQL دلخواه ندارد و فقط از Queryهای ثابت و پارامتری استفاده می‌کند.
