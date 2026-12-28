@@ -4,14 +4,14 @@ const DRAWDOWN_PAUSE_PCT = 20;
 
 const WEIGHTS = Object.freeze({
   reserve_building_under_one_month: Object.freeze({
-    emergency_reserve: 7_000,
-    mofid_bourse_accumulation: 2_000,
-    tabdeal_crypto_accumulation: 1_000
+    emergency_reserve: 10_000,
+    mofid_bourse_accumulation: 0,
+    tabdeal_crypto_accumulation: 0
   }),
   reserve_between_one_and_three_months: Object.freeze({
-    emergency_reserve: 4_000,
-    mofid_bourse_accumulation: 4_500,
-    tabdeal_crypto_accumulation: 1_500
+    emergency_reserve: 7_000,
+    mofid_bourse_accumulation: 3_000,
+    tabdeal_crypto_accumulation: 0
   }),
   reserve_at_least_three_months: Object.freeze({
     emergency_reserve: 2_000,

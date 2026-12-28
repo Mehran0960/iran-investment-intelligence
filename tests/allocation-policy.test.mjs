@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocateWeeklyContribution } from "../src/allocation-policy.mjs";
 
-test("unknown monthly expenses conservatively keep the reserve-building phase", () => {
+test("unknown expenses conservatively send the full contribution to the reserve", () => {
   const result = allocateWeeklyContribution({
     weeklyContributionToman: 1_000_000,
     emergencyReserveBalanceToman: 0
@@ -10,9 +10,9 @@ test("unknown monthly expenses conservatively keep the reserve-building phase", 
 
   assert.equal(result.phase, "reserve_building_under_one_month");
   assert.deepEqual(result.allocationToman, {
-    emergency_reserve: 700_000,
-    mofid_bourse_accumulation: 200_000,
-    tabdeal_crypto_accumulation: 100_000
+    emergency_reserve: 1_000_000,
+    mofid_bourse_accumulation: 0,
+    tabdeal_crypto_accumulation: 0
   });
   assert.equal(result.reserveCoverageMonthsAfterContribution, null);
   assert.equal(result.orderAuthorized, false);
@@ -27,9 +27,9 @@ test("one to three months of ring-fenced reserve changes the contribution split"
 
   assert.equal(result.phase, "reserve_between_one_and_three_months");
   assert.deepEqual(result.allocationToman, {
-    emergency_reserve: 400_000,
-    mofid_bourse_accumulation: 450_000,
-    tabdeal_crypto_accumulation: 150_000
+    emergency_reserve: 700_000,
+    mofid_bourse_accumulation: 300_000,
+    tabdeal_crypto_accumulation: 0
   });
 });
 
@@ -104,7 +104,7 @@ test("invalid contribution and expense inputs are rejected", () => {
 test("crypto allocation is redirected to reserve when projected exposure exceeds 20 percent", () => {
   const result = allocateWeeklyContribution({
     weeklyContributionToman: 1_000_000,
-    emergencyReserveBalanceToman: 10_000_000,
+    emergencyReserveBalanceToman: 30_000_000,
     monthlyEssentialExpensesToman: 10_000_000,
     currentInvestedAssetsToman: 300_000,
     currentCryptoAssetsToman: 100_000
@@ -112,7 +112,7 @@ test("crypto allocation is redirected to reserve when projected exposure exceeds
 
   assert.equal(result.cryptoCapApplied, true);
   assert.equal(result.allocationToman.tabdeal_crypto_accumulation, 0);
-  assert.equal(result.allocationToman.emergency_reserve, 550_000);
+  assert.equal(result.allocationToman.emergency_reserve, 400_000);
   assert.ok(result.projectedCryptoShareBasisPoints <= 2_000);
 });
 

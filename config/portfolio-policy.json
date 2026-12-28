@@ -1,5 +1,5 @@
 {
-  "policy_version": 2,
+  "policy_version": 3,
   "currency": "TOMAN",
   "personal_profile_source": "private_cloudflare_state",
   "personal_values_must_not_be_committed": true,
@@ -17,14 +17,14 @@
   },
   "contribution_weights_basis_points": {
     "reserve_building_under_one_month": {
-      "emergency_reserve": 7000,
-      "mofid_bourse_accumulation": 2000,
-      "tabdeal_crypto_accumulation": 1000
+      "emergency_reserve": 10000,
+      "mofid_bourse_accumulation": 0,
+      "tabdeal_crypto_accumulation": 0
     },
     "reserve_between_one_and_three_months": {
-      "emergency_reserve": 4000,
-      "mofid_bourse_accumulation": 4500,
-      "tabdeal_crypto_accumulation": 1500
+      "emergency_reserve": 7000,
+      "mofid_bourse_accumulation": 3000,
+      "tabdeal_crypto_accumulation": 0
     },
     "reserve_at_least_three_months": {
       "emergency_reserve": 2000,
@@ -59,8 +59,10 @@
   },
   "notes": [
     "This committed file contains public defaults only; personal amounts and balances are loaded from private Cloudflare state.",
-    "The allocation weights are framework defaults, not a statement of the owner's current holdings or a live order instruction.",
-    "Investment buckets are accounting accumulations only until independent strategy, data, liquidity, fee and venue checks pass.",
+    "Below one month of verified ring-fenced cash reserve, 100% of each new contribution is assigned to the emergency-reserve bucket.",
+    "Between one and three months of reserve, 70% goes to the reserve and 30% to Mofid accumulation; no crypto contribution is assigned in this phase.",
+    "At three months or more, the accounting allocation is 20% reserve, 60% Mofid accumulation and 20% Tabdeal crypto accumulation, subject to the 20% crypto exposure cap.",
+    "All buckets are accounting accumulations only. They do not place orders or move funds.",
     "The drawdown threshold pauses new risk contributions; it does not trigger an automatic sale.",
     "Live transfers, withdrawals and orders remain disabled in this release."
   ]
