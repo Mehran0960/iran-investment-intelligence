@@ -33,3 +33,9 @@
 ## محدودیت تاریخچهٔ عمومی
 
 حذف اعداد از فایل‌های جاری، نسخه‌های قدیمی Commitها را پاک نمی‌کند. تاریخچهٔ فعلی مخزن عمومی ممکن است نسخه‌های قبلی تنظیمات را در خود نگه داشته باشد. بازنویسی کامل Git history می‌تواند شاخه‌ها، PRها و cloneهای موجود را مختل کند؛ بنابراین بدون تصمیم مستقل انجام نمی‌شود. این مستندات تضمین نمی‌کنند که داده‌های قدیمی از تمام نسخه‌های عمومی و forkها پاک شده‌اند.
+
+## OIDC trust boundary
+
+The Worker binds authorization to the exact repository, repository owner, `main` ref, workflow file path, event type and token lifetime. It does not treat the repository name alone as proof of authorization.
+
+**Important residual risk:** anyone who can change the trusted workflow on `main` and cause a manual run can change what that workflow does with its OIDC token. Therefore, permission to push to `main` is effectively permission to request access to the private profile and ledger. Protect `main`, keep write access restricted to the owner, and review every change to `.github/workflows/private-state-sync.yml` before running it. The Worker currently exposes no general SQL interface and uses fixed, bound queries only.
