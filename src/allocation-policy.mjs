@@ -44,7 +44,7 @@ function assertWeights(weights) {
  */
 export function allocateWeeklyContribution({
   weeklyContributionToman,
-  emergencyReserveBalanceToman = 0,
+  emergencyReserveBalanceToman = null,
   monthlyEssentialExpensesToman = null,
   portfolioDrawdownPct = null,
   currentInvestedAssetsToman = null,
@@ -54,7 +54,13 @@ export function allocateWeeklyContribution({
   allocationStepToman = 10_000
 }) {
   assertNonNegativeInteger(weeklyContributionToman, "weeklyContributionToman");
-  assertNonNegativeInteger(emergencyReserveBalanceToman, "emergencyReserveBalanceToman");
+  const emergencyReserveBalanceKnown = emergencyReserveBalanceToman !== null;
+  if (emergencyReserveBalanceKnown) {
+    assertNonNegativeInteger(emergencyReserveBalanceToman, "emergencyReserveBalanceToman");
+  }
+  const verifiedEmergencyReserveBalanceToman = emergencyReserveBalanceKnown
+    ? emergencyReserveBalanceToman
+    : 0;
   assertNonNegativeInteger(allocationStepToman, "allocationStepToman");
 
   if (allocationStepToman === 0) {
@@ -85,9 +91,9 @@ export function allocateWeeklyContribution({
     }
   }
 
-  const reserveCoverageMonths = monthlyEssentialExpensesToman === null
+  const reserveCoverageMonths = !emergencyReserveBalanceKnown || monthlyEssentialExpensesToman === null
     ? null
-    : emergencyReserveBalanceToman / monthlyEssentialExpensesToman;
+    : verifiedEmergencyReserveBalanceToman / monthlyEssentialExpensesToman;
 
   let phase;
   if (portfolioDrawdownPct !== null && portfolioDrawdownPct >= DRAWDOWN_PAUSE_PCT) {
@@ -139,15 +145,19 @@ export function allocateWeeklyContribution({
   }
 
   const investmentEvidenceReady = marketDataReady === true && strategyQualified === true;
-  const reserveBalanceAfterContribution =
-    emergencyReserveBalanceToman + allocation.emergency_reserve;
-  const coverageAfterContribution = monthlyEssentialExpensesToman === null
-    ? null
-    : reserveBalanceAfterContribution / monthlyEssentialExpensesToman;
+  const reserveBalanceAfterContribution = emergencyReserveBalanceKnown
+    ? verifiedEmergencyReserveBalanceToman + allocation.emergency_reserve
+    : null;
+  const coverageAfterContribution =
+    !emergencyReserveBalanceKnown || monthlyEssentialExpensesToman === null
+      ? null
+      : reserveBalanceAfterContribution / monthlyEssentialExpensesToman;
 
   let deploymentStatus = "accumulate_only";
   if (portfolioDrawdownPct !== null && portfolioDrawdownPct >= DRAWDOWN_PAUSE_PCT) {
     deploymentStatus = "risk_contributions_paused";
+  } else if (!emergencyReserveBalanceKnown) {
+    deploymentStatus = "waiting_for_reserve_reconciliation";
   } else if (!investmentEvidenceReady) {
     deploymentStatus = "waiting_for_data_and_strategy_validation";
   } else if (portfolioDrawdownPct === null || !exposureInputsProvided) {
@@ -163,6 +173,7 @@ export function allocateWeeklyContribution({
     weeklyContributionToman,
     weightsBasisPoints: weights,
     allocationToman: Object.freeze(allocation),
+    emergencyReserveBalanceKnown,
     emergencyReserveBalanceAfterContributionToman: reserveBalanceAfterContribution,
     reserveCoverageMonthsBeforeContribution: reserveCoverageMonths,
     reserveCoverageMonthsAfterContribution: coverageAfterContribution,

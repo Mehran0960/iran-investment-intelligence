@@ -129,3 +129,42 @@ test("strategy and market readiness do not bypass missing portfolio risk snapsho
   assert.equal(result.deploymentStatus, "waiting_for_portfolio_risk_and_exposure_snapshot");
   assert.equal(result.orderAuthorized, false);
 });
+
+test("an explicitly unknown reserve is not treated as an actual zero balance", () => {
+  const result = allocateWeeklyContribution({
+    weeklyContributionToman: 500_000,
+    emergencyReserveBalanceToman: null,
+    monthlyEssentialExpensesToman: 40_000_000,
+    marketDataReady: true,
+    strategyQualified: true,
+    portfolioDrawdownPct: 0,
+    currentInvestedAssetsToman: 0,
+    currentCryptoAssetsToman: 0
+  });
+
+  assert.equal(result.emergencyReserveBalanceKnown, false);
+  assert.equal(result.phase, "reserve_building_under_one_month");
+  assert.deepEqual(result.allocationToman, {
+    emergency_reserve: 500_000,
+    mofid_bourse_accumulation: 0,
+    tabdeal_crypto_accumulation: 0
+  });
+  assert.equal(result.emergencyReserveBalanceAfterContributionToman, null);
+  assert.equal(result.reserveCoverageMonthsBeforeContribution, null);
+  assert.equal(result.reserveCoverageMonthsAfterContribution, null);
+  assert.equal(result.deploymentStatus, "waiting_for_reserve_reconciliation");
+  assert.equal(result.orderAuthorized, false);
+});
+
+test("a verified zero reserve is distinct from an unknown reserve", () => {
+  const result = allocateWeeklyContribution({
+    weeklyContributionToman: 500_000,
+    emergencyReserveBalanceToman: 0,
+    monthlyEssentialExpensesToman: 40_000_000
+  });
+
+  assert.equal(result.emergencyReserveBalanceKnown, true);
+  assert.equal(result.reserveCoverageMonthsBeforeContribution, 0);
+  assert.equal(result.emergencyReserveBalanceAfterContributionToman, 500_000);
+  assert.equal(result.reserveCoverageMonthsAfterContribution, 0.0125);
+});

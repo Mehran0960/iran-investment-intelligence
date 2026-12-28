@@ -1,5 +1,5 @@
 {
-  "policy_version": 3,
+  "policy_version": 4,
   "currency": "TOMAN",
   "personal_profile_source": "private_cloudflare_state",
   "personal_values_must_not_be_committed": true,
@@ -13,7 +13,8 @@
     "counts_only_ring_fenced_cash": true,
     "one_month_threshold": 1,
     "full_target_months": 3,
-    "unknown_expenses_policy": "load_private_profile_or_wait"
+    "unknown_expenses_policy": "load_private_profile_or_wait",
+    "unknown_balance_policy": "allocate_new_contributions_to_reserve_but_keep_actual_balance_and_coverage_unknown_until_reconciled"
   },
   "contribution_weights_basis_points": {
     "reserve_building_under_one_month": {
@@ -59,8 +60,9 @@
   },
   "notes": [
     "This committed file contains public defaults only; personal amounts and balances are loaded from private Cloudflare state.",
-    "Below one month of verified ring-fenced cash reserve, 100% of each new contribution is assigned to the emergency-reserve bucket.",
-    "Between one and three months of reserve, 70% goes to the reserve and 30% to Mofid accumulation; no crypto contribution is assigned in this phase.",
+    "An unknown or unreconciled emergency-reserve balance is not treated as an actual zero balance; it is treated as zero verified reserve for allocation decisions, while actual balance and coverage remain unknown.",
+    "While verified ring-fenced cash reserve is below one month, 100% of each new contribution is assigned to the emergency-reserve bucket.",
+    "Between one and three months of verified reserve, 70% goes to the reserve and 30% to Mofid accumulation; no crypto contribution is assigned in this phase.",
     "At three months or more, the accounting allocation is 20% reserve, 60% Mofid accumulation and 20% Tabdeal crypto accumulation, subject to the 20% crypto exposure cap.",
     "All buckets are accounting accumulations only. They do not place orders or move funds.",
     "The drawdown threshold pauses new risk contributions; it does not trigger an automatic sale.",
