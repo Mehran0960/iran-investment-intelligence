@@ -90,6 +90,7 @@ async function verifyGitHubOidc(token) {
   if (claims.repository !== EXPECTED_REPOSITORY) throw new Error("OIDC_REPOSITORY_REJECTED");
   if (String(claims.repository_id) !== EXPECTED_REPOSITORY_ID) throw new Error("OIDC_REPOSITORY_ID_REJECTED");
   if (String(claims.repository_owner_id) !== EXPECTED_OWNER_ID) throw new Error("OIDC_OWNER_ID_REJECTED");
+  if (String(claims.actor_id) !== EXPECTED_OWNER_ID) throw new Error("OIDC_ACTOR_REJECTED");
   if (claims.ref !== EXPECTED_REF) throw new Error("OIDC_REF_REJECTED");
   if (claims.workflow_ref !== EXPECTED_WORKFLOW) throw new Error("OIDC_WORKFLOW_REJECTED");
   if (claims.event_name !== "workflow_dispatch") throw new Error("OIDC_EVENT_REJECTED");

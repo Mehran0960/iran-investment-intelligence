@@ -45,7 +45,7 @@ function makeToken(overrides = {}) {
 }
 
 function makeDb() {
-  const state = { profile: null, ledger: [], usedJtis: new Set() };
+  const state = { profile: { profile_key: "owner", profile_json: "{}", updated_at_ms: Date.now() }, ledger: [], usedJtis: new Set() };
   const db = {
     batch: async statements => {
       const output = [];
@@ -126,7 +126,7 @@ test("only the exact repository workflow can read the private status", async () 
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.ok, true);
-  assert.equal(body.profileConfigured, false);
+  assert.equal(body.profileConfigured, true);
   assert.equal(body.privateDataWithheld, true);
   assert.equal(body.liveTradingEnabled, false);
 });
@@ -134,6 +134,15 @@ test("only the exact repository workflow can read the private status", async () 
 test("a token from a different workflow is rejected", async () => {
   const { db } = makeDb();
   const token = makeToken({ workflow_ref: "Mehran0960/iran-investment-intelligence/.github/workflows/other.yml@refs/heads/main" });
+  const response = await worker.fetch(new Request("https://example.test/status", {
+    headers: { authorization: "Bearer " + token }
+  }), { DB: db });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "OIDC_REJECTED" });
+});
+test("a workflow dispatched by anyone other than the repository owner is rejected", async () => {
+  const { db } = makeDb();
+  const token = makeToken({ actor_id: "999999999" });
   const response = await worker.fetch(new Request("https://example.test/status", {
     headers: { authorization: "Bearer " + token }
   }), { DB: db });

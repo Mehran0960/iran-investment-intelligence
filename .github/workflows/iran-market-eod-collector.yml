@@ -25,7 +25,7 @@ jobs:
           cat artifacts/iran-market-eod.json
       - name: Upload collection evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: iran-market-eod-${{ github.run_id }}
           path: artifacts/iran-market-eod.json
