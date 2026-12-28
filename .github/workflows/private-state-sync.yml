@@ -1,0 +1,42 @@
+name: Private state verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-private-state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the private Cloudflare store without printing financial data
+        uses: actions/github-script@v7
+        env:
+          PRIVATE_STATE_URL: https://iran-investment-private-state.m-hoseyni-6966.workers.dev
+        with:
+          script: |
+            const token = await core.getIDToken("iran-investment-private-state");
+            const response = await fetch(process.env.PRIVATE_STATE_URL + "/status", {
+              method: "GET",
+              headers: { authorization: "Bearer " + token, accept: "application/json" },
+              cache: "no-store"
+            });
+
+            if (!response.ok) {
+              throw new Error("Private state verification failed (HTTP " + response.status + ").");
+            }
+
+            const result = await response.json();
+            if (result.ok !== true || result.privateDataWithheld !== true || result.liveTradingEnabled !== false) {
+              throw new Error("Private state safety response was not as expected.");
+            }
+
+            core.summary
+              .addHeading("Private state verification")
+              .addRaw("Cloudflare private store: connected\nPersonal values: withheld\nAutomatic orders: disabled\nLive trading: disabled\n")
+              .addEOL();
+            await core.summary.write();
+            core.info("Private store is reachable. No personal financial amounts were printed.");
