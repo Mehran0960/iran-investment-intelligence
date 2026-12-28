@@ -23,12 +23,12 @@ Migration `migrations/0002_mofid_research_snapshots.sql` adds the read-only Mofi
 
 ## Collection workflow
 - GitHub Actions workflow: `.github/workflows/iran-market-eod-collector.yml`.
-- Schedule: 14:00 Tehran time, Saturday through Wednesday; manual dispatch is also enabled. The 30-minute post-close buffer is intended to include the closing-trade phase and allow final daily records to settle.
-- The workflow invokes the Cloudflare Worker `iran-market-eod-collector`; the Worker has a direct D1 binding and writes to the database without exposing a D1 API token to GitHub.
+- Schedule: 14:00 Tehran time, Saturday through Wednesday (10:30 UTC); manual dispatch is also enabled. GitHub Actions supplies the daily trigger because the Cloudflare Workers Free cron-trigger quota is already consumed; no additional Cloudflare Cron was added.
+- The workflow obtains a short-lived GitHub OIDC token and calls the Cloudflare Worker. The Worker validates issuer/signature, audience, exact repository and owner IDs, owner actor ID, main branch, exact workflow path, event type and token age; each token ID is consumed once in D1.
+- The Worker's `workers.dev` subdomain is enabled only to receive this authenticated request. `GET /health` discloses only service health; `POST /run` rejects requests without a valid OIDC token. No D1 API token or personal account data is exposed to GitHub.
 - The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, refuses collection before 14:00 Tehran time, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
 - Raw snapshots retain multiple instrument classes, but market breadth is calculated only from eligible common-share and fund-unit identifiers; derivatives and debt securities are excluded. Percent change is set to null when the previous/closing price is an invalid placeholder (≤1 Rial).
-- The collector is idempotent per Tehran trade date: after a successful run, additional calls for that date return `ALREADY_COLLECTED`.
-- The Cloudflare account has reached its Workers Free cron-trigger limit, so GitHub Actions provides the daily trigger. No additional Cloudflare cron was added.
+- The collector is idempotent per Tehran trade date: after a successful run, additional calls for that date return `ALREADY_COLLECTED`. If both TSETMC mirrors fail validation, it records a `NO_DATA` source-run row and writes no price rows.
 - The previous `CLOUDFLARE_API_TOKEN` GitHub secret is no longer used by this workflow; the Worker writes through its D1 binding.
 
 ## First end-to-end validation

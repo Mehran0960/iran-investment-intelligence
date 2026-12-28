@@ -1,9 +1,13 @@
 name: Iran market end-of-day collector
 
 on:
+  schedule:
+    - cron: "30 10 * * 0-3,6"
   workflow_dispatch:
+
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: iran-market-eod-collector
@@ -14,15 +18,66 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Trigger Cloudflare D1 collector
-        run: |
-          mkdir -p artifacts
-          curl --fail --silent --show-error --retry 2 --retry-delay 5 \
-            -X POST \
-            -H "accept: application/json" \
-            "https://iran-market-eod-collector.m-hoseyni-6966.workers.dev/run" \
-            -o artifacts/iran-market-eod.json
-          cat artifacts/iran-market-eod.json
+      - name: Trigger authenticated Cloudflare D1 collector
+        uses: actions/github-script@v9
+        env:
+          COLLECTOR_URL: https://iran-market-eod-collector.m-hoseyni-6966.workers.dev
+        with:
+          script: |
+            const token = await core.getIDToken("iran-market-eod-collector");
+            const response = await fetch(process.env.COLLECTOR_URL + "/run", {
+              method: "POST",
+              headers: {
+                authorization: "Bearer " + token,
+                accept: "application/json"
+              },
+              cache: "no-store",
+              signal: AbortSignal.timeout(90000)
+            });
+
+            const raw = await response.text();
+            let payload;
+            try {
+              payload = JSON.parse(raw);
+            } catch {
+              throw new Error("Collector returned a non-JSON response (HTTP " + response.status + ").");
+            }
+
+            require("fs").mkdirSync("artifacts", { recursive: true });
+            require("fs").writeFileSync(
+              "artifacts/iran-market-eod.json",
+              JSON.stringify({
+                runId: process.env.GITHUB_RUN_ID,
+                requestedAt: new Date().toISOString(),
+                httpStatus: response.status,
+                result: payload
+              }, null, 2)
+            );
+
+            if (!response.ok) {
+              throw new Error("Collector request failed (HTTP " + response.status + ", status " + String(payload.status || "UNKNOWN") + ").");
+            }
+
+            if (!["SUCCESS", "ALREADY_COLLECTED", "TOO_EARLY", "NO_DATA"].includes(payload.status)) {
+              throw new Error("Collector returned an unexpected status.");
+            }
+
+            core.summary
+              .addHeading("Iran market EOD collector")
+              .addRaw(
+                "Status: " + payload.status + "\n" +
+                "Trade date: " + String(payload.tradeDate || "not assigned") + "\n" +
+                "Rows persisted: " + String(payload.rowCount || 0) + "\n" +
+                "Source: " + String(payload.source || "not selected") + "\n" +
+                "Personal financial data: not accessed\n"
+              )
+              .addEOL();
+            await core.summary.write();
+
+            if (payload.status === "NO_DATA") {
+              core.warning("No valid same-day TSETMC snapshot was available. No price rows were written; the previous successful snapshot remains stale.");
+            }
+            core.info("Authenticated collector completed with status " + payload.status + ".");
       - name: Upload collection evidence
         if: always()
         uses: actions/upload-artifact@v6
