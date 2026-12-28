@@ -1,17 +1,19 @@
 {
-  "policy_version": 1,
-  "as_of": "2026-12-13",
+  "policy_version": 2,
   "currency": "TOMAN",
-  "planned_weekly_contribution_toman": 1000000,
-  "initial_verified_emergency_reserve_toman": 0,
+  "personal_profile_source": "private_cloudflare_state",
+  "personal_values_must_not_be_committed": true,
+  "planned_weekly_contribution_toman": null,
+  "starting_capital_toman": null,
+  "monthly_essential_expenses_toman": null,
+  "initial_verified_emergency_reserve_toman": null,
   "allocation_step_toman": 10000,
   "reserve": {
     "instrument": "separate_on_demand_bank_account",
     "counts_only_ring_fenced_cash": true,
     "one_month_threshold": 1,
     "full_target_months": 3,
-    "monthly_essential_expenses_toman": null,
-    "unknown_expenses_policy": "remain_in_initial_reserve_building_phase"
+    "unknown_expenses_policy": "load_private_profile_or_wait"
   },
   "contribution_weights_basis_points": {
     "reserve_building_under_one_month": {
@@ -52,16 +54,14 @@
     "default_strategy_qualified": false
   },
   "deployment": {
-    "mofid_minimum_order_toman_from_current_repo_parameter": 500000,
-    "tabdeal_minimum_order_toman": null,
     "policy": "accumulate_until_current_venue_minimums_and_all_validation_gates_are_verified",
     "minimums_must_be_rechecked_before_any_order": true
   },
   "notes": [
-    "The weekly 1,000,000 Toman budget is a planning assumption, not an instruction to borrow or contribute when cash is unavailable.",
-    "The user's variable, unring-fenced cash balance is not counted as emergency reserve.",
-    "Investment contribution buckets are accruals only until independent strategy, data, liquidity, fee and venue checks pass.",
-    "The 20 percent drawdown threshold pauses new risk contributions; it does not trigger an automatic sale.",
-    "The allocation weights are provisional operating rules and may be changed only through a documented, tested policy revision."
+    "This committed file contains public defaults only; personal amounts and balances are loaded from private Cloudflare state.",
+    "The allocation weights are framework defaults, not a statement of the owner's current holdings or a live order instruction.",
+    "Investment buckets are accounting accumulations only until independent strategy, data, liquidity, fee and venue checks pass.",
+    "The drawdown threshold pauses new risk contributions; it does not trigger an automatic sale.",
+    "Live transfers, withdrawals and orders remain disabled in this release."
   ]
 }
