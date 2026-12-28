@@ -30,6 +30,7 @@ function makeToken(overrides = {}) {
     repository: REPOSITORY,
     repository_id: REPOSITORY_ID,
     repository_owner_id: OWNER_ID,
+    actor_id: OWNER_ID,
     ref: REF,
     workflow_ref: WORKFLOW,
     event_name: "workflow_dispatch",
