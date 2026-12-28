@@ -43,11 +43,11 @@ jobs:
             core.summary
               .addHeading("Private state audit")
               .addRaw(
-                "Private profile: configured\\n" +
-                "Financial amounts: withheld\\n" +
-                "Ledger: " + (result.ledgerHasEntries ? "entries present (amounts withheld)" : "no reconciled entries yet") + "\\n" +
-                "Automatic orders: disabled\\n" +
-                "Live trading: disabled\\n"
+                "Private profile: configured\n" +
+                "Financial amounts: withheld\n" +
+                "Ledger: " + (result.ledgerHasEntries ? "entries present (amounts withheld)" : "no reconciled entries yet") + "\n" +
+                "Automatic orders: disabled\n" +
+                "Live trading: disabled\n"
               )
               .addEOL();
             await core.summary.write();
