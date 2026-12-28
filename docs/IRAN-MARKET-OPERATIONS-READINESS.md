@@ -23,7 +23,7 @@ Migration `migrations/0002_mofid_research_snapshots.sql` adds the read-only Mofi
 
 ## Collection workflow
 - GitHub Actions workflow: `.github/workflows/iran-market-eod-collector.yml`.
-- Schedule: 14:00 Tehran time, Saturday through Wednesday (10:30 UTC); manual dispatch is also enabled. GitHub Actions supplies the daily trigger because the Cloudflare Workers Free cron-trigger quota is already consumed; no additional Cloudflare Cron was added.
+- Schedule: 14:10 Tehran time, Saturday through Wednesday (10:40 UTC); manual dispatch is also enabled. GitHub Actions supplies the daily trigger because the Cloudflare Workers Free cron-trigger quota is already consumed; no additional Cloudflare Cron was added.
 - The workflow obtains a short-lived GitHub OIDC token and calls the Cloudflare Worker. The Worker validates issuer/signature, audience, exact repository and owner IDs, owner actor ID, main branch, exact workflow path, event type and token age; each token ID is consumed once in D1.
 - The Worker's `workers.dev` subdomain is enabled only to receive this authenticated request. `GET /health` discloses only service health; `POST /run` rejects requests without a valid OIDC token. No D1 API token or personal account data is exposed to GitHub.
 - The Worker uses TSETMC `ClosingPrice/GetInstrmentsHistoryInDay/{YYYYMMDD}`, validates at least 25 records with positive closing prices, refuses collection before 14:00 Tehran time, normalizes Rial prices, and writes snapshots, daily bars, market breadth, and a source-run audit row.
@@ -38,6 +38,12 @@ Migration `migrations/0002_mofid_research_snapshots.sql` adds the read-only Mofi
 - D1 verification: 2,621 rows in `iran_eod_snapshots`, 2,621 current-session rows in `iran_daily_bars`, one market-context row, and one successful source-run audit row.
 - After instrument and invalid-price filtering, the 2026-12-14 market context contains 921 eligible share/fund instruments: 648 advancers, 264 decliners, and 9 unchanged. 219 records with invalid price bases have no calculated percent change.
 - The GitHub Actions-to-Worker bridge also completed successfully. This confirms one successful session, not yet long-term source reliability.
+
+### Current feed freshness — 2026-12-28
+
+- Before the authenticated scheduler deployment, the D1 audit contained six successful EOD runs; the latest trade date was **2026-12-14**. The market snapshot is therefore stale until a newer successful run is recorded.
+- The OIDC-protected collector, one-use token table and GitHub schedule are now deployed. The first post-deployment manual run is still required to prove a live TSETMC fetch and D1 write.
+- Until a recent same-day snapshot exists and passes the quality gates, downstream research must continue to report `DATA_INSUFFICIENT`; no trade signal or order price should be generated.
 
 ## Known limitations
 - TSETMC CDN endpoints are public but undocumented/unstable; official `webgw.tse.ir` has been observed to be unreachable from some non-Iran egress locations.
