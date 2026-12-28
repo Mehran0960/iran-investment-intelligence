@@ -1,19 +1,45 @@
 name: Portfolio policy tests
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "config/**"
+      - "migrations/**"
+      - "package.json"
+      - ".github/workflows/portfolio-policy-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "config/**"
+      - "migrations/**"
+      - "package.json"
+      - ".github/workflows/portfolio-policy-tests.yml"
   workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: portfolio-policy-tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: "22"
-        uses: actions/setup-node@v4
+      - name: Validate public policy JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('config/portfolio-policy.json', 'utf8'))"
       - name: Run unit tests
         run: npm test
