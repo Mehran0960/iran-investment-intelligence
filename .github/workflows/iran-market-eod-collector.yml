@@ -3,6 +3,7 @@ name: Iran market end-of-day collector
 on:
   schedule:
     - cron: "40 10 * * 0-3,6"
+    - cron: "10 11 * * 0-3,6"
   workflow_dispatch:
 
 permissions:
@@ -74,10 +75,11 @@ jobs:
               .addEOL();
             await core.summary.write();
 
-            if (payload.status === "NO_DATA") {
-              core.warning("No valid same-day TSETMC snapshot was available. No price rows were written; the previous successful snapshot remains stale.");
+            if (payload.status === "NO_DATA" || payload.status === "TOO_EARLY") {
+              core.setFailed("Collector did not confirm fresh market data: " + payload.status + ".");
+            } else {
+              core.info("Authenticated collector completed with status " + payload.status + ".");
             }
-            core.info("Authenticated collector completed with status " + payload.status + ".");
       - name: Upload collection evidence
         if: always()
         uses: actions/upload-artifact@v6
