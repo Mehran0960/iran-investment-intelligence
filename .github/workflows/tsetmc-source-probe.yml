@@ -93,7 +93,7 @@ jobs:
                 topLevelKeys,
                 binarySignature,
                 elapsedMs: Date.now() - started,
-                error: response.ok ? null : body.slice(0, 180).replace(/\\s+/g, " ")
+                error: response.ok ? null : body.slice(0, 180).replace(/\s+/g, " ")
               }));
             } catch (error) {
               console.log(JSON.stringify({
